@@ -7,3 +7,5 @@ venv/
 scan*.json
 report*.md
 !examples/*
+# personal helper script, not part of the project:
+save_to_github.bat
