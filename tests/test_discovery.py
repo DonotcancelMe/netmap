@@ -34,3 +34,29 @@ def test_parse_linux_arp():
 
 def test_parse_empty():
     assert parse_arp_table("") == {}
+
+
+def test_merge_devices_filters_and_marks():
+    from netmap.discovery import merge_devices
+    from netmap.models import NetworkInfo
+    info = NetworkInfo(local_ip="192.168.1.23", netmask="255.255.255.0",
+                       subnet="192.168.1.0/24", gateway="192.168.1.1")
+    alive = ["192.168.1.10", "192.168.1.23"]
+    arp = {"192.168.1.1": "aa-bb-cc-dd-ee-ff", "192.168.1.9": "00-11-22-33-44-55",
+           "10.0.0.5": "00-11-22-33-44-66"}  # outside our subnet: ignored
+    devices = merge_devices(info, alive, arp)
+    assert [d.ip for d in devices] == ["192.168.1.1", "192.168.1.9", "192.168.1.10", "192.168.1.23"]
+    assert devices[0].is_gateway and devices[0].mac == "aa-bb-cc-dd-ee-ff"
+    assert devices[-1].is_self
+
+
+def test_choose_scan_range():
+    from netmap.discovery import choose_scan_range
+    from netmap.models import NetworkInfo
+    big = NetworkInfo(local_ip="10.5.0.2", netmask="255.255.0.0",
+                      subnet="10.5.0.0/16", gateway="10.5.0.1")
+    small = NetworkInfo(local_ip="192.168.1.23", netmask="255.255.255.0",
+                        subnet="192.168.1.0/24", gateway="192.168.1.1")
+    assert choose_scan_range(big) == "10.5.0.0/24"
+    assert choose_scan_range(small) == "192.168.1.0/24"
+    assert choose_scan_range(big, "10.5.1.0/24") == "10.5.1.0/24"

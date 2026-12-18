@@ -3,47 +3,48 @@
 from __future__ import annotations
 
 import platform
+import re
 import subprocess
 
 from .models import Hop
 
+IP_RE = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
+RTT_RE = re.compile(r"<?(\d+(?:\.\d+)?)\s*ms")
+
 
 def parse_traceroute(text: str) -> list[Hop]:
-    """Parse traceroute output into a list of Hops.
+    """Parse Windows `tracert` or Linux `traceroute` output into Hops.
 
-    Windows (`tracert -d -h 15 1.1.1.1`):
-          1     2 ms     1 ms     1 ms  192.168.1.1
-          2    12 ms    11 ms    13 ms  10.20.0.1
-          3     *        *        *     Request timed out.
-          4    15 ms    14 ms    14 ms  1.1.1.1
-
-    Linux (`traceroute -n -m 15 1.1.1.1`):
-        traceroute to 1.1.1.1 (1.1.1.1), 15 hops max, 60 byte packets
-         1  192.168.1.1  1.123 ms  0.998 ms  1.050 ms
-         2  10.20.0.1  11.5 ms  12.0 ms  11.8 ms
-         3  * * *
-         4  1.1.1.1  14.2 ms  14.0 ms  14.1 ms
-
-    Rules:
-      - only lines that START (after whitespace) with a hop number count
-      - timed-out hops -> Hop(number, ip=None, rtt_ms=None)
-      - rtt_ms = the FIRST time on the line (Windows "<1 ms" -> 1.0)
-
-    HINT: strip the line, check line.split()[0].isdigit(), then find the IP with
-    a regex like r"\b(\d{1,3}(?:\.\d{1,3}){3})\b" and the first number before "ms".
-    Careful: on Linux the IP comes BEFORE the times, on Windows AFTER.
+    Only lines starting with a hop number count. Timed-out hops (* * *) get
+    ip=None. rtt_ms is the first time on the line (Windows "<1 ms" -> 1.0).
     """
-    # TODO
-    raise NotImplementedError
+    hops: list[Hop] = []
+    for line in text.splitlines():
+        parts = line.split()
+        if not parts or not parts[0].isdigit():
+            continue
+        rest = line.strip()[len(parts[0]):]
+        ip_match = IP_RE.search(rest)
+        if not ip_match:
+            hops.append(Hop(int(parts[0]), None, None))
+            continue
+        rtt_match = RTT_RE.search(rest)
+        hops.append(Hop(int(parts[0]), ip_match.group(1),
+                        float(rtt_match.group(1)) if rtt_match else None))
+    return hops
 
 
 def traceroute(target: str = "1.1.1.1", max_hops: int = 15) -> list[Hop]:
-    """Run the OS traceroute command and parse it.
+    """Run the OS traceroute command and parse it ([] if unavailable).
 
-    Windows: ["tracert", "-d", "-h", str(max_hops), target]
-    Linux:   ["traceroute", "-n", "-m", str(max_hops), target]
-    (`-d` / `-n` skip DNS lookups, which makes it MUCH faster.)
-    Return [] if the command isn't installed (FileNotFoundError).
+    -d / -n skip DNS lookups, which makes it much faster.
     """
-    # TODO
-    raise NotImplementedError
+    if platform.system() == "Windows":
+        cmd = ["tracert", "-d", "-h", str(max_hops), "-w", "1000", target]
+    else:
+        cmd = ["traceroute", "-n", "-m", str(max_hops), "-w", "1", target]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return parse_traceroute(result.stdout)

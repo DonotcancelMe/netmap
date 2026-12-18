@@ -13,8 +13,8 @@ echo Installing packages...
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 echo.
-echo Running Milestone 1 tests (failures are expected until you write the code)...
-pytest tests\test_localinfo.py -v
+echo Running all tests...
+pytest -v
 echo.
 echo Setup done. In a terminal, run  .venv\Scripts\activate  before working.
 pause

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 import socket
+from concurrent.futures import ThreadPoolExecutor
 
 from .models import Device
 
@@ -26,75 +28,100 @@ HOSTNAME_HINTS = {
     "iot": ["esp", "echo", "alexa", "nest", "plug", "bulb", "cam"],
 }
 
+_lookup = None  # MacLookup instance, created on first use
+
 
 def normalize_mac(mac: str | None) -> str | None:
-    """Normalise a MAC to upper-case colon form.
+    """Normalise a MAC to upper-case colon form, or None if it isn't a MAC.
 
-    "a0-b1-c2-d3-e4-f5" -> "A0:B1:C2:D3:E4:F5"
-    "a0:b1:c2:d3:e4:f5" -> "A0:B1:C2:D3:E4:F5"
-    "a0b1.c2d3.e4f5"    -> "A0:B1:C2:D3:E4:F5"   (Cisco style, bonus)
-    None / invalid      -> None
+    Accepts aa-bb-cc-dd-ee-ff, aa:bb:cc:dd:ee:ff and aabb.ccdd.eeff (Cisco).
     """
-    # TODO
-    raise NotImplementedError
+    if not mac:
+        return None
+    if re.search(r"[^0-9a-fA-F:.\-]", mac.strip()):
+        return None
+    hex_digits = re.sub(r"[^0-9a-fA-F]", "", mac)
+    if len(hex_digits) != 12:
+        return None
+    return ":".join(hex_digits[i:i + 2] for i in range(0, 12, 2)).upper()
 
 
 def is_randomized_mac(mac: str | None) -> bool:
-    """Return True if the MAC is "locally administered" (usually randomised).
+    """True if the MAC is "locally administered" (usually a random privacy MAC).
 
-    Modern phones and laptops use a random MAC per Wi-Fi network for privacy,
-    so a vendor lookup won't work for them. This explains "unknown" devices
-    in your report.
-
-    HINT: take the first byte (first two hex chars) as an int.
-    If bit 1 (value 0x02) is set, it's locally administered.
-    In practice: second hex character is 2, 6, A or E.
+    Bit 0x02 of the first byte marks a locally administered address, so the
+    second hex digit is 2, 6, A or E. Phones use these per Wi-Fi network, which
+    is why their manufacturer can't be looked up.
     """
-    # TODO
-    raise NotImplementedError
+    normalized = normalize_mac(mac)
+    if not normalized:
+        return False
+    return bool(int(normalized[:2], 16) & 0x02)
 
 
 def lookup_vendor(mac: str | None) -> str | None:
     """Return the manufacturer for a MAC, or None.
 
-    HINT: `pip install mac-vendor-lookup`
-        from mac_vendor_lookup import MacLookup
-        MacLookup().lookup(mac)    # raises KeyError if unknown
-    Call MacLookup().update_vendors() once to download the latest list.
-    Skip the lookup for randomised MACs.
+    Uses the IEEE OUI list via mac-vendor-lookup (downloaded once, then cached).
     """
-    # TODO
-    raise NotImplementedError
+    global _lookup
+    normalized = normalize_mac(mac)
+    if not normalized or is_randomized_mac(normalized):
+        return None
+    try:
+        if _lookup is None:
+            from mac_vendor_lookup import MacLookup
+            _lookup = MacLookup()
+        return _lookup.lookup(normalized)
+    except Exception:  # unknown OUI, no internet for the first download, etc.
+        return None
 
 
 def reverse_dns(ip: str) -> str | None:
-    """Return the hostname for `ip`, or None.
+    """Return the hostname for `ip` (DNS PTR record), or None."""
+    try:
+        hostname = socket.gethostbyaddr(ip)[0]
+    except (socket.herror, socket.gaierror, OSError):
+        return None
+    return None if hostname == ip else hostname
 
-    HINT: socket.gethostbyaddr(ip)[0], catching socket.herror / socket.gaierror.
-    It can be slow, so consider socket.setdefaulttimeout() or run it in a thread pool.
-    """
-    # TODO
-    raise NotImplementedError
+
+def _match(text: str | None, hints: dict[str, list[str]]) -> str | None:
+    if not text:
+        return None
+    low = text.lower()
+    for device_type, keywords in hints.items():
+        if any(k in low for k in keywords):
+            return device_type
+    return None
 
 
 def guess_device_type(device: Device) -> str:
     """Guess what kind of device this is.
 
-    Priority:
-      1. device.is_gateway  -> "router"
-      2. hostname matches HOSTNAME_HINTS -> that type
-      3. vendor matches VENDOR_HINTS     -> that type
-      4. otherwise "unknown"
-    Matching should be case-insensitive substring matching.
-
-    Why hostname before vendor? "Samsung" could be a phone OR a TV, but a
-    hostname like "Galaxy-S24" is more specific.
+    Order: gateway -> hostname -> vendor. Hostname wins over vendor because
+    "Samsung" could be a phone or a TV, but "Galaxy-S24" can only be a phone.
     """
-    # TODO
-    raise NotImplementedError
+    if device.is_gateway:
+        return "router"
+    return (_match(device.hostname, HOSTNAME_HINTS)
+            or _match(device.vendor, VENDOR_HINTS)
+            or ("computer" if device.is_self else "unknown"))
 
 
-def enrich(devices: list[Device]) -> list[Device]:
+def enrich(devices: list[Device], resolve_names: bool = True) -> list[Device]:
     """Fill in mac (normalised), randomized_mac, vendor, hostname, device_type."""
-    # TODO
-    raise NotImplementedError
+    socket.setdefaulttimeout(2)
+    if resolve_names:
+        with ThreadPoolExecutor(max_workers=32) as pool:
+            hostnames = list(pool.map(reverse_dns, [d.ip for d in devices]))
+    else:
+        hostnames = [None] * len(devices)
+
+    for device, hostname in zip(devices, hostnames):
+        device.mac = normalize_mac(device.mac)
+        device.randomized_mac = is_randomized_mac(device.mac)
+        device.vendor = lookup_vendor(device.mac)
+        device.hostname = hostname
+        device.device_type = guess_device_type(device)
+    return devices

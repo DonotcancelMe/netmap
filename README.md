@@ -26,15 +26,16 @@ graph TD
 
 ## Features
 
-- [ ] Detects your IP, subnet, gateway (router) and DNS servers
-- [ ] Discovers live devices (ping sweep + ARP table)
-- [ ] Looks up device manufacturer from the MAC address
-- [ ] Reverse-DNS hostnames
-- [ ] Guesses device type (router, phone, PC, TV, printer...)
-- [ ] Traceroute to show the path from your router to the internet
-- [ ] Generates a Mermaid diagram + Markdown report
-- [ ] JSON export
-- [ ] *Stretch:* port scan of common services, change detection between scans, HTML report
+- [x] Detects your IP, subnet, gateway (router) and DNS servers
+- [x] Discovers live devices (ping sweep + ARP table)
+- [x] Looks up device manufacturer from the MAC address
+- [x] Reverse-DNS hostnames
+- [x] Guesses device type (router, phone, PC, TV, printer...)
+- [x] Traceroute to show the path from your router to the internet
+- [x] Generates a Mermaid diagram + Markdown report
+- [x] HTML report that opens in any browser
+- [x] JSON export
+- [ ] *Stretch:* port scan of common services, change detection between scans
 
 ## Installation
 
@@ -49,9 +50,11 @@ pip install -r requirements.txt
 ## Usage
 
 ```bash
-python -m netmap                    # scan and print a summary
-python -m netmap --out report.md    # write the full Markdown report + diagram
-python -m netmap --json scan.json   # raw data export
+python -m netmap                      # scan and print a summary
+python -m netmap --html report.html   # report with diagram, open in any browser
+python -m netmap --out report.md      # Markdown report (diagram renders on GitHub)
+python -m netmap --json scan.json     # raw data export
+python -m netmap --no-trace --no-dns  # faster scan (skip traceroute and hostnames)
 ```
 
 ## How it works
@@ -61,6 +64,14 @@ python -m netmap --json scan.json   # raw data export
 3. **Enrichment**: the first half of a MAC address (the OUI) identifies the manufacturer; reverse DNS gives hostnames.
 4. **Path**: a traceroute to `1.1.1.1` shows the hops between your router and the internet.
 5. **Report**: everything is turned into a Mermaid graph and a written explanation.
+
+## Running the tests
+
+```bash
+pytest -v
+```
+
+Parsing code (ARP tables, `route print`, `tracert`/`traceroute` output) is kept in pure functions, so it's tested against sample Windows and Linux output without needing a real network.
 
 ## What I learned
 

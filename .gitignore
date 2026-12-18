@@ -6,6 +6,7 @@ venv/
 # never commit real scans of your network:
 scan*.json
 report*.md
+report*.html
 !examples/*
 # personal helper script, not part of the project:
 save_to_github.bat

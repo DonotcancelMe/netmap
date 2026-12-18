@@ -70,3 +70,10 @@ def test_json_roundtrip(info, devices, hops):
     data = json.loads(to_json(info, devices, hops))
     assert len(data["devices"]) == 3
     assert data["network"]["gateway"] == "192.168.1.1"
+
+
+def test_html_contains_diagram(info, devices, hops):
+    from netmap.report import to_html
+    page = to_html(info, devices, hops)
+    assert page.startswith("<!DOCTYPE html>")
+    assert 'class="mermaid"' in page and "192.168.1.40" in page
