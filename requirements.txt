@@ -1,0 +1,5 @@
+psutil>=5.9
+mac-vendor-lookup>=0.1.12
+pytest>=8.0
+# optional, for nicer console output:
+# rich>=13.0
