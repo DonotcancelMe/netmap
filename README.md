@@ -35,6 +35,7 @@ graph TD
 - [x] Generates a Mermaid diagram + Markdown report
 - [x] HTML report that opens in any browser
 - [x] JSON export
+- [x] Available in English, Spanish, German and Ukrainian (`--lang`)
 - [ ] *Stretch:* port scan of common services, change detection between scans
 
 ## Installation
@@ -55,6 +56,7 @@ python -m netmap --html report.html   # report with diagram, open in any browser
 python -m netmap --out report.md      # Markdown report (diagram renders on GitHub)
 python -m netmap --json scan.json     # raw data export
 python -m netmap --no-trace --no-dns  # faster scan (skip traceroute and hostnames)
+python -m netmap --lang uk --html report.html   # report in Ukrainian (en, es, de, uk)
 ```
 
 ## How it works
@@ -94,7 +96,8 @@ netmap/
 │   ├── discovery.py   # ping sweep + ARP table parsing
 │   ├── enrich.py      # vendor lookup, hostnames, device-type guess
 │   ├── path.py        # traceroute
-│   └── report.py      # Mermaid diagram + Markdown report
+│   ├── report.py      # Mermaid diagram + Markdown report
+│   └── i18n.py        # translations (English, Spanish, German, Ukrainian)
 ├── tests/             # pytest tests: make them pass!
 ├── docs/MILESTONES.md # build plan
 └── examples/          # sample output
